@@ -18,7 +18,7 @@ public class CustomerService implements CustomerRepository {
     }
 
     @Override
-    public void addCustomer(String customerName, String customerAddress, String customerPhone) throws InvalidTextException, InvalidCustomerException {
+    public Customer addCustomer(String customerName, String customerAddress, String customerPhone) throws InvalidTextException, InvalidCustomerException {
         Validates.validateText(customerName, "El cliente debe tener un nombre");
         Validates.validateText(customerAddress, "El cliente debe tener una dirección de residencia");
         Validates.validateText(customerPhone, "El cliente debe tener un teléfono de contacto");
@@ -35,8 +35,10 @@ public class CustomerService implements CustomerRepository {
             throw new InvalidCustomerException("El cliente con teléfono '" + formattedPhone + "' ya existe en el sistema");
         }
 
-        restaurantRepositoryService.getCustomers().add(new Customer(formattedName, formattedAddress, formattedPhone));
+        Customer newCustomer = new Customer(formattedName, formattedAddress, formattedPhone);
+        restaurantRepositoryService.getCustomers().add(newCustomer);
         restaurantRepositoryService.saveChanges();
+        return newCustomer;
     }
 
     @Override

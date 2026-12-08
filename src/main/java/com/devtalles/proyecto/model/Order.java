@@ -14,7 +14,7 @@ import java.util.List;
 public abstract class Order {
     protected int orderId;
     protected LocalDateTime date;
-    protected List<OrderDetail> details;
+    protected List<OrderDetail> details = new ArrayList<>();
     protected OrderStatus orderStatus;
 
     public Order(int orderId, LocalDateTime date, OrderStatus orderStatus) throws InvalidObjectException, InvalidOrderException {

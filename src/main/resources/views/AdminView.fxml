@@ -45,7 +45,7 @@
             </graphic>
         </Button>
 
-        <Button maxWidth="Infinity" onAction="#handleOrders" styleClass="sidebar-btn" text="Pedidos">>
+        <Button maxWidth="Infinity" onAction="#handleOrders" styleClass="sidebar-btn" text="Pedidos">
             <graphic>
                 <StackPane styleClass="icon-svg, icon-order"/>
             </graphic>
@@ -156,7 +156,7 @@
                         <Label styleClass="form-label" text="Descripción del producto" />
                         <TextField fx:id="txtProductDescription" styleClass="custom-text-field" />
                         <Label styleClass="form-label" text="Precio del producto ($)" />
-                        <TextField fx:id="txtProductPrice" promptText="Ej. $20000, $15500, ..." styleClass="custom-text-field" />
+                        <TextField fx:id="txtProductPrice" promptText="Ej. 20000, 15500, ..." styleClass="custom-text-field" />
                         <Label styleClass="form-label" text="ID del producto" />
                         <TextField fx:id="txtProductId" promptText="Ej. 101, 102, ..." styleClass="custom-text-field" />
                         <Label styleClass="form-label" text="Stock del producto" />
@@ -280,12 +280,12 @@
                         </VBox>
 
                         <Label styleClass="form-label" text="Porcentaje (%)" />
-                        <TextField fx:id="txtDiscountPercentage" promptText="Ej. 50%, (% > 0)" styleClass="custom-text-field" />
+                        <TextField fx:id="txtDiscountPercentage" promptText="Ej. 50 (valor entre 1 y 100)" styleClass="custom-text-field" />
                     </VBox>
                 </ScrollPane>
                 <HBox alignment="CENTER_RIGHT" spacing="12.0">
                     <Button onAction="#handleCloseDiscountModal" styleClass="btn-secondary" text="Cancelar" />
-                    <Button onAction="#handleAddOrUpdateDiscount" styleClass="btn-primary" text="Guardar mesa" />
+                    <Button onAction="#handleAddOrUpdateDiscount" styleClass="btn-primary" text="Guardar descuento" />
                 </HBox>
             </VBox>
         </StackPane>
@@ -312,9 +312,17 @@
             <HBox alignment="CENTER_LEFT" spacing="16.0">
                 <VBox spacing="4.0" HBox.hgrow="ALWAYS">
                     <Label text="Facturas" styleClass="header-title"/>
-                    <Label text="Organiza el menú del restaurante." styleClass="header-subtitle" />
+                    <Label text="Consulta las facturas emitidas del restaurante." styleClass="header-subtitle" />
                 </VBox>
             </HBox>
+
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="transparent-scroll" VBox.vgrow="ALWAYS">
+                <FlowPane fx:id="invoicesContainer" hgap="16.0" vgap="16.0" rowValignment="TOP">
+                    <padding>
+                        <Insets bottom="8.0" right="4.0" top="2.0" />
+                    </padding>
+                </FlowPane>
+            </ScrollPane>
         </VBox>
     </StackPane>
 

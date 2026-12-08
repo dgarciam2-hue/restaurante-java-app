@@ -49,6 +49,8 @@ public class AuthController {
     private OrderDetailService orderDetailService;
     @Setter
     private OrderService orderService;
+    @Setter
+    private InvoiceService invoiceService;
 
     @FXML
     public void showRegisterForm() {
@@ -103,6 +105,7 @@ public class AuthController {
                     adminController.setCustomerService(this.customerService);
                     adminController.setOrderDetailService(this.orderDetailService);
                     adminController.setOrderService(this.orderService);
+                    adminController.setInvoiceService(this.invoiceService);
                     adminController.setLoggedUser(user);
 
                     Stage currentStage = (Stage) txtLoginUserName.getScene().getWindow();
@@ -127,6 +130,7 @@ public class AuthController {
                     waiterController.setCustomerService(this.customerService);
                     waiterController.setOrderDetailService(this.orderDetailService);
                     waiterController.setOrderService(this.orderService);
+                    waiterController.setInvoiceService(this.invoiceService);
                     waiterController.setLoggedUser(user);
 
                     Stage currentStage = (Stage) txtLoginUserName.getScene().getWindow();

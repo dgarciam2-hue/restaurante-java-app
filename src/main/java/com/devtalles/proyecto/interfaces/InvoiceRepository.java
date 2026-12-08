@@ -1,15 +1,16 @@
 package com.devtalles.proyecto.interfaces;
 
 import com.devtalles.proyecto.exceptions.InvalidInvoiceException;
-import com.devtalles.proyecto.exceptions.InvalidObjectException;
 import com.devtalles.proyecto.model.Invoice;
+import com.devtalles.proyecto.model.InvoiceSummary;
+import com.devtalles.proyecto.model.Order;
 import com.devtalles.proyecto.model.TipType;
 
+import java.util.Optional;
+
 public interface InvoiceRepository {
-    public double calculateDiscount(double bestDiscount, double subtotalOrder);
-    public double calculateNetBase(double subtotal, double bestDiscount);
-    public double calculateTax(double netBase);
-    public double calculateTip(double netBase, TipType tipType, double customTip);
-    public double calculateTotalInvoice(Invoice invoice) throws InvalidObjectException;
-    public void addInvoice(Invoice newInvoice) throws InvalidObjectException, InvalidInvoiceException;
+    InvoiceSummary preview(Order order, TipType tipType, double customTipPercentage) throws InvalidInvoiceException;
+    Invoice confirm(Order order, TipType tipType, double customTipPercentage) throws InvalidInvoiceException;
+    boolean hasInvoice(int orderId);
+    Optional<Invoice> getInvoiceByOrderId(int orderId);
 }

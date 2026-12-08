@@ -4,6 +4,7 @@ import com.devtalles.proyecto.model.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +18,8 @@ public class PdfGenerator {
     private static final String CARPETA = "facturas";
     private static final int ANCHO = 64;
     private static final int LINEAS_POR_PAGINA = 52;
-    private static final Locale LOCALE = new Locale("es", "CO");
+    private static final Locale LOCALE = Locale.forLanguageTag("es-CO");
+    private static final Charset WIN_ANSI_CHARSET = Charset.forName("windows-1252");
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
     /**
@@ -57,7 +59,7 @@ public class PdfGenerator {
         String sepDoble = "=".repeat(ANCHO);
 
         // --- ENCABEZADO Y RESTAURANTE ---
-        lineas.add(center("RESTAURANTE DEV-TALLES", ANCHO));
+        lineas.add(center("RESTAURANTE SAZÓN", ANCHO));
         lineas.add(center("NIT: 900.123.456-1", ANCHO));
         lineas.add(center("Cartagena, Colombia", ANCHO));
         lineas.add(sepDoble);
@@ -74,10 +76,10 @@ public class PdfGenerator {
             lineas.add(formatTwoColumns("Tipo de Servicio:", "Domicilio", ANCHO));
             List<String> datos = invoiceDelivery.getDestinationData();
             if (datos.size() >= 4) {
-                lineas.add(formatTwoColumns("Cliente:", datos.get(0), ANCHO));
-                lineas.add(formatTwoColumns("Teléfono:", datos.get(1), ANCHO));
-                lineas.add(formatTwoColumns("Dirección:", datos.get(2), ANCHO));
-                lineas.add(formatTwoColumns("Zona Entrega:", datos.get(3), ANCHO));
+                addTwoColumnsWrapped(lineas, "Cliente:", datos.get(0), ANCHO);
+                addTwoColumnsWrapped(lineas, "Teléfono:", datos.get(1), ANCHO);
+                addTwoColumnsWrapped(lineas, "Dirección:", datos.get(2), ANCHO);
+                addTwoColumnsWrapped(lineas, "Zona Entrega:", datos.get(3), ANCHO);
             }
         }
 
@@ -91,7 +93,10 @@ public class PdfGenerator {
         // --- DETALLE DE PRODUCTOS ---
         if (factura.getOrder().getDetails() != null) {
             for (OrderDetail detail : factura.getOrder().getDetails()) {
-                String name = detail.getProduct().getNameProduct();
+                if (detail == null || detail.getProduct() == null) {
+                    continue;
+                }
+                String name = sanitizeControlChars(detail.getProduct().getNameProduct());
                 if (name.length() > 27) {
                     name = name.substring(0, 24) + "...";
                 }
@@ -109,33 +114,27 @@ public class PdfGenerator {
 
         // --- CÁLCULOS Y LIQUIDACIÓN FINANCIERA ---
         double subtotal = factura.getSubtotal();
-        double discount = factura.getBestDiscount();
-        double netBase = Math.max(0, subtotal - discount);
-        double tax = netBase * Invoice.TAX_RATE;
+        double discount = factura.getDiscountTotal();
+        double netBase = factura.getNetBase();
+        double tax = factura.getTax();
+        double additionalValue = factura.getAdditionalCharge();
+        double totalFinal = factura.getTotal();
 
-        double additionalValue = 0.0;
         String labelAdicional = "Adicional:";
-
         if (factura instanceof InvoiceTable invoiceTable) {
-            additionalValue = invoiceTable.getTipAmount();
-            labelAdicional = "Propina (" + invoiceTable.getTipType() + "):";
+            labelAdicional = String.format(LOCALE, "Propina (%s %.0f%%):", invoiceTable.getTipType(), invoiceTable.getTipPercentage());
         } else if (factura instanceof InvoiceDelivery) {
-            additionalValue = factura.getOrder().calculateAdditionalValue();
             labelAdicional = "Recargo Domicilio:";
         }
 
-        double totalFinal = netBase + tax + additionalValue;
-
-        lineas.add(formatTwoColumns("Subtotal Bruto:", String.format(LOCALE, "$%,.2f", subtotal), ANCHO));
-        if (discount > 0) {
-            lineas.add(formatTwoColumns("Descuento Aplicado:", String.format(LOCALE, "-$%,.2f", discount), ANCHO));
-        }
-        lineas.add(formatTwoColumns("Base Neta Gravable:", String.format(LOCALE, "$%,.2f", netBase), ANCHO));
-        lineas.add(formatTwoColumns("Impoconsumo (INC 8%):", String.format(LOCALE, "$%,.2f", tax), ANCHO));
-        lineas.add(formatTwoColumns(labelAdicional, String.format(LOCALE, "$%,.2f", additionalValue), ANCHO));
+        lineas.add(formatTwoColumns("Subtotal Bruto:", String.format(LOCALE, "$%,.0f", subtotal), ANCHO));
+        lineas.add(formatTwoColumns("Descuento Aplicado:", String.format(LOCALE, "-$%,.0f", discount), ANCHO));
+        lineas.add(formatTwoColumns("Base Neta Gravable:", String.format(LOCALE, "$%,.0f", netBase), ANCHO));
+        lineas.add(formatTwoColumns("Impoconsumo (INC 8%):", String.format(LOCALE, "$%,.0f", tax), ANCHO));
+        lineas.add(formatTwoColumns(labelAdicional, String.format(LOCALE, "$%,.0f", additionalValue), ANCHO));
 
         lineas.add(sepDoble);
-        lineas.add(formatTwoColumns("TOTAL A PAGAR:", String.format(LOCALE, "$%,.2f", totalFinal), ANCHO));
+        lineas.add(formatTwoColumns("TOTAL A PAGAR:", String.format(LOCALE, "$%,.0f", totalFinal), ANCHO));
         lineas.add(sepDoble);
 
         lineas.add("");
@@ -192,9 +191,9 @@ public class PdfGenerator {
             out.write("\nendstream\nendobj\n".getBytes(StandardCharsets.US_ASCII));
         }
 
-        // Objeto Fuente: Courier Monoespaciada
+        // Objeto Fuente: Courier Monoespaciada con WinAnsiEncoding
         offsets.add((long) out.size());
-        out.write(String.format("%d 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n", fontObjId).getBytes(StandardCharsets.US_ASCII));
+        out.write(String.format("%d 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n", fontObjId).getBytes(StandardCharsets.US_ASCII));
 
         // Tabla Cross-Reference (XRef)
         long xrefOffset = out.size();
@@ -222,40 +221,100 @@ public class PdfGenerator {
         sb.append("40 750 Td\n"); // Posición inicial en (X:40, Y:750)
 
         for (String linea : pagina) {
-            String escaped = linea.replace("\\", "\\\\")
+            String sanitized = sanitizeControlChars(linea);
+            String escaped = sanitized.replace("\\", "\\\\")
                     .replace("(", "\\(")
                     .replace(")", "\\)");
             sb.append("(").append(escaped).append(") '\n");
         }
 
         sb.append("ET\n");
-        return sb.toString().getBytes(StandardCharsets.ISO_8859_1);
+        return sb.toString().getBytes(WIN_ANSI_CHARSET);
     }
 
     // --- MÉTODOS AUXILIARES DE FORMATO TEXTUAL ---
 
+    private String sanitizeControlChars(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replaceAll("[\\r\\n\\t\\x00-\\x1F\\x7F]+", " ");
+    }
+
     private String padRight(String s, int n) {
-        if (s.length() >= n) return s.substring(0, n);
-        return String.format("%-" + n + "s", s);
+        if (n <= 0) return "";
+        String safe = sanitizeControlChars(s);
+        if (safe.length() >= n) return safe.substring(0, n);
+        return String.format("%-" + n + "s", safe);
     }
 
     private String padLeft(String s, int n) {
-        if (s.length() >= n) return s.substring(0, n);
-        return String.format("%" + n + "s", s);
+        if (n <= 0) return "";
+        String safe = sanitizeControlChars(s);
+        if (safe.length() >= n) return safe.substring(0, n);
+        return String.format("%" + n + "s", safe);
     }
 
     private String center(String s, int width) {
-        if (s.length() >= width) return s.substring(0, width);
-        int leftPadding = (width - s.length()) / 2;
-        int rightPadding = width - s.length() - leftPadding;
-        return " ".repeat(leftPadding) + s + " ".repeat(rightPadding);
+        if (width <= 0) return "";
+        String safe = sanitizeControlChars(s);
+        if (safe.length() >= width) return safe.substring(0, width);
+        int leftPadding = (width - safe.length()) / 2;
+        int rightPadding = width - safe.length() - leftPadding;
+        return " ".repeat(leftPadding) + safe + " ".repeat(rightPadding);
     }
 
     private String formatTwoColumns(String left, String right, int width) {
-        int space = width - left.length() - right.length();
-        if (space < 1) {
-            return padRight(left, width - right.length() - 1) + " " + right;
+        if (width <= 0) return "";
+        String safeLeft = sanitizeControlChars(left);
+        String safeRight = sanitizeControlChars(right);
+        int space = width - safeLeft.length() - safeRight.length();
+        if (space >= 1) {
+            return safeLeft + " ".repeat(space) + safeRight;
         }
-        return left + " ".repeat(space) + right;
+        if (safeLeft.length() + 1 >= width) {
+            return padRight(safeLeft, width);
+        }
+        int maxRightLen = width - safeLeft.length() - 1;
+        String truncatedRight = (maxRightLen > 3)
+                ? safeRight.substring(0, maxRightLen - 3) + "..."
+                : safeRight.substring(0, maxRightLen);
+        return safeLeft + " " + truncatedRight;
+    }
+
+    private void addTwoColumnsWrapped(List<String> lineas, String left, String right, int width) {
+        String safeLeft = sanitizeControlChars(left);
+        String safeRight = sanitizeControlChars(right).trim();
+        if (safeLeft.length() + 1 + safeRight.length() <= width) {
+            lineas.add(formatTwoColumns(safeLeft, safeRight, width));
+            return;
+        }
+
+        if (safeLeft.length() + 1 >= width) {
+            lineas.add(padRight(safeLeft, width));
+        } else {
+            int maxFirstChunk = width - safeLeft.length() - 1;
+            int splitAt = findWrapSplit(safeRight, maxFirstChunk);
+            lineas.add(formatTwoColumns(safeLeft, safeRight.substring(0, splitAt).trim(), width));
+            safeRight = safeRight.substring(splitAt).trim();
+        }
+
+        while (!safeRight.isEmpty()) {
+            if (safeRight.length() <= width) {
+                lineas.add(padLeft(safeRight, width));
+                break;
+            }
+            int splitAt = findWrapSplit(safeRight, width);
+            lineas.add(padLeft(safeRight.substring(0, splitAt).trim(), width));
+            safeRight = safeRight.substring(splitAt).trim();
+        }
+    }
+
+    private int findWrapSplit(String text, int maxLen) {
+        if (text.length() <= maxLen) {
+            return text.length();
+        }
+        int lastSpace = text.lastIndexOf(' ', maxLen);
+        return (lastSpace > 0) ? lastSpace : maxLen;
     }
 }

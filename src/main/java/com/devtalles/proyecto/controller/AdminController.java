@@ -17,9 +17,13 @@ import lombok.Setter;
 
 import java.io.IOException;
 import java.time.DayOfWeek;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
 public class AdminController {
+    private static final DateTimeFormatter INVOICE_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm");
     @Setter
     private UserService userService;
 
@@ -42,6 +46,8 @@ public class AdminController {
     private OrderDetailService orderDetailService;
     @Setter
     private OrderService orderService;
+    @Setter
+    private InvoiceService invoiceService;
 
     @FXML private Button btnLogout;
 
@@ -85,6 +91,7 @@ public class AdminController {
     @FXML private VBox tablesContainer;
     @FXML private FlowPane discountsContainer;
     @FXML private FlowPane ordersContainer;
+    @FXML private FlowPane invoicesContainer;
 
     @FXML private ToggleGroup discountTypeGroup;
 
@@ -136,6 +143,7 @@ public class AdminController {
             authController.setCustomerService(this.customerService);
             authController.setOrderDetailService(this.orderDetailService);
             authController.setOrderService(this.orderService);
+            authController.setInvoiceService(this.invoiceService);
 
             Stage currentStage = (Stage) lblUserName.getScene().getWindow();
             currentStage.getScene().setRoot(root);
@@ -250,6 +258,7 @@ public class AdminController {
         txtProductName.clear();
         txtProductDescription.clear();
         txtProductPrice.clear();
+        txtProductId.setDisable(false);
         txtProductId.clear();
         txtProductStock.clear();
         modalProductOverlay.setVisible(true);
@@ -266,6 +275,7 @@ public class AdminController {
         txtProductDescription.setText(product.getDescriptionProduct());
         txtProductPrice.setText(String.valueOf(product.getPriceProduct()));
         txtProductId.setText(String.valueOf(product.getIdProduct()));
+        txtProductId.setDisable(true);
         txtProductStock.setText(String.valueOf(product.getStockProduct()));
         modalProductOverlay.setVisible(true);
         modalProductOverlay.setManaged(true);
@@ -321,6 +331,9 @@ public class AdminController {
             renderProducts(containerCategory);
             handleCloseProductModal();
 
+        } catch (NumberFormatException e) {
+            RestaurantAlert.showError(lblProductModalTitle.getScene().getWindow(), "Formato inválido",
+                    "Precio, ID y stock deben ser valores numéricos válidos.", "Aceptar");
         } catch(CategoryNotFoundException | InvalidProductException | InvalidObjectException | InvalidTextException
                 | ProductNotFoundException e) {
             RestaurantAlert.showError(lblProductModalTitle.getScene().getWindow(), "Error en registro", e.getMessage(), "Aceptar");
@@ -408,6 +421,9 @@ public class AdminController {
             renderTables();
             handleCloseTableModal();
 
+        } catch (NumberFormatException e) {
+            RestaurantAlert.showError(lblProductModalTitle.getScene().getWindow(), "Formato inválido",
+                    "El número de mesa debe ser un número entero válido.", "Aceptar");
         } catch (InvalidTableException e) {
             RestaurantAlert.showError(lblProductModalTitle.getScene().getWindow(), "Error en registro", e.getMessage(), "Aceptar");
         }
@@ -469,6 +485,9 @@ public class AdminController {
         txtDiscountDescription.clear();
         txtDiscountTarget.clear();
         txtDiscountPercentage.clear();
+        tbMonday.setSelected(true);
+        tbAll.setSelected(true);
+        handleDiscountScopeChange();
         modalDiscountOverlay.setManaged(true);
         modalDiscountOverlay.setVisible(true);
         modalDiscountOverlay.requestFocus();
@@ -483,6 +502,32 @@ public class AdminController {
         txtDiscountDescription.setText(discount.getDescription());
         txtDiscountTarget.setText(discount.getTargetName());
         txtDiscountPercentage.setText(String.valueOf(discount.getPercentage()));
+
+        if (discount.getDayWeek() != null) {
+            switch (discount.getDayWeek()) {
+                case MONDAY -> tbMonday.setSelected(true);
+                case TUESDAY -> tbTuesday.setSelected(true);
+                case WEDNESDAY -> tbWednesday.setSelected(true);
+                case THURSDAY -> tbThursday.setSelected(true);
+                case FRIDAY -> tbFriday.setSelected(true);
+                case SATURDAY -> tbSaturday.setSelected(true);
+                case SUNDAY -> tbSunday.setSelected(true);
+            }
+        } else {
+            tbMonday.setSelected(true);
+        }
+
+        if (discount.getScope() != null) {
+            switch (discount.getScope()) {
+                case CATEGORIA -> tbCategory.setSelected(true);
+                case PRODUCTO -> tbProduct.setSelected(true);
+                case TODOS -> tbAll.setSelected(true);
+            }
+        } else {
+            tbAll.setSelected(true);
+        }
+        handleDiscountScopeChange();
+
         modalDiscountOverlay.setManaged(true);
         modalDiscountOverlay.setVisible(true);
         txtDiscountDescription.requestFocus();
@@ -519,7 +564,8 @@ public class AdminController {
     @FXML
     public void handleAddOrUpdateDiscount() {
         String idDiscount = txtDiscountId.getText().trim();
-        if(idDiscount.isEmpty()) {
+        String percentageDiscount = txtDiscountPercentage.getText().trim();
+        if(idDiscount.isEmpty() || percentageDiscount.isEmpty()) {
             RestaurantAlert.showError(lblProductModalTitle.getScene().getWindow(), "Campos incompletos", "Por favor completa todos los campos.", "Aceptar");
             return;
         }
@@ -536,7 +582,6 @@ public class AdminController {
                 : DiscountScope.TODOS;
         String targetName = scope != DiscountScope.CATEGORIA && scope != DiscountScope.PRODUCTO ? null
                 : txtDiscountTarget.getText();
-        String percentageDiscount = txtDiscountPercentage.getText().trim();
 
         try {
             int id = Integer.parseInt(idDiscount);
@@ -547,12 +592,17 @@ public class AdminController {
                         "ID de descuento registrado: " + id, "Aceptar");
             }
             else {
-                Discount discount = new Discount(id,description,dayOfWeek,percentage,scope,targetName,true);
+                Discount discount = new Discount(id,description,dayOfWeek,percentage,scope,targetName,editingDiscount.isActive());
                 discountService.updateDiscount(id, discount);
+                RestaurantAlert.showSuccess(lblProductModalTitle.getScene().getWindow(), "Actualización Exitosa",
+                        "Descuento #" + id + " actualizado correctamente.", "Aceptar");
             }
 
             renderDiscounts();
             handleCloseDiscountModal();
+        } catch (NumberFormatException e) {
+            RestaurantAlert.showError(lblProductModalTitle.getScene().getWindow(), "Formato inválido",
+                    "El ID y el porcentaje del descuento deben ser valores numéricos válidos.", "Aceptar");
         } catch (InvalidDiscountException | InvalidTextException | InvalidObjectException |
                 CategoryNotFoundException | ProductNotFoundException | DiscountNotFoundException e) {
             RestaurantAlert.showError(lblProductModalTitle.getScene().getWindow(), "Error en registro", e.getMessage(), "Aceptar");
@@ -596,6 +646,236 @@ public class AdminController {
     @FXML
     public void handleInvoices() {
         showSection(viewInvoices);
+        renderInvoices();
+    }
+
+    public void renderInvoices() {
+        invoicesContainer.getChildren().clear();
+
+        List<Invoice> invoices = invoiceService.getInvoices();
+
+        for (Invoice invoice : invoices) {
+            VBox cardNode = createInvoiceCardNode(invoice);
+            invoicesContainer.getChildren().add(cardNode);
+        }
+    }
+
+    private VBox createInvoiceCardNode(Invoice invoice) {
+        VBox card = new VBox(14.0);
+        card.getStyleClass().add("discount-item-card");
+        card.setPrefWidth(390.0);
+        card.setMinWidth(390.0);
+        card.setMaxWidth(390.0);
+        card.setMinHeight(355.0);
+
+        HBox headerBox = createInvoiceHeaderBox(invoice);
+        GridPane contextBox = createInvoiceContextBox(invoice);
+        VBox summaryBox = createInvoiceSummaryBox(invoice);
+        HBox totalBox = createInvoiceTotalBox(invoice);
+
+        card.getChildren().addAll(headerBox, contextBox, summaryBox, totalBox);
+        return card;
+    }
+
+    private HBox createInvoiceHeaderBox(Invoice invoice) {
+        boolean isDelivery = invoice instanceof InvoiceDelivery;
+
+        StackPane iconSvg = new StackPane();
+        iconSvg.getStyleClass().add(isDelivery ? "empty-order-bag-icon" : "icon-table-orange");
+
+        StackPane iconBox = new StackPane(iconSvg);
+        iconBox.getStyleClass().add("category-icon-box");
+
+        String orderId = (invoice.getOrder() != null)
+                ? String.valueOf(invoice.getOrder().getOrderId())
+                : "—";
+
+        Label lblTitle = new Label("Factura · Pedido #" + orderId);
+        lblTitle.getStyleClass().add("invoice-card-title");
+
+        LocalDateTime dateTime = (invoice.getIssueDate() != null)
+                ? invoice.getIssueDate()
+                : (invoice.getOrder() != null ? invoice.getOrder().getDate() : null);
+        String formattedDate = (dateTime != null) ? dateTime.format(INVOICE_DATE_FORMATTER) : "--/--/---- · --:--";
+
+        Label lblSubtitle = new Label(formattedDate);
+        lblSubtitle.getStyleClass().add("invoice-card-subtitle");
+
+        VBox titleBox = new VBox(2.0, lblTitle, lblSubtitle);
+        titleBox.setAlignment(Pos.CENTER_LEFT);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Label lblBadge = new Label(isDelivery ? "Domicilio" : "En mesa");
+        if (isDelivery) {
+            lblBadge.getStyleClass().add("order-type-pill");
+        } else {
+            lblBadge.getStyleClass().addAll("order-status-pill", "status-abierto");
+        }
+        lblBadge.setMinWidth(Region.USE_PREF_SIZE);
+
+        HBox header = new HBox(12.0, iconBox, titleBox, spacer, lblBadge);
+        header.setAlignment(Pos.CENTER_LEFT);
+        return header;
+    }
+
+    private GridPane createInvoiceContextBox(Invoice invoice) {
+        GridPane grid = new GridPane();
+        grid.getStyleClass().add("discount-details-box");
+        grid.setHgap(14.0);
+        grid.setVgap(8.0);
+
+        ColumnConstraints colKey = new ColumnConstraints();
+        colKey.setMinWidth(112.0);
+        colKey.setPrefWidth(112.0);
+        colKey.setMaxWidth(112.0);
+
+        ColumnConstraints colValue = new ColumnConstraints();
+        colValue.setHgrow(Priority.ALWAYS);
+        colValue.setFillWidth(true);
+
+        grid.getColumnConstraints().addAll(colKey, colValue);
+
+        if (invoice instanceof InvoiceTable invoiceTable) {
+            addInvoiceInfoRow(grid, 0, "Mesa", String.valueOf(invoiceTable.getNumberTable()));
+            addInvoiceInfoRow(grid, 1, "Propina", formatInvoiceTipStatus(invoiceTable));
+        } else if (invoice instanceof InvoiceDelivery invoiceDelivery) {
+            String customerName = (invoiceDelivery.getNameCustomer() != null && !invoiceDelivery.getNameCustomer().isBlank())
+                    ? invoiceDelivery.getNameCustomer()
+                    : "Sin cliente";
+            String address = (invoiceDelivery.getDeliveryAddress() != null && !invoiceDelivery.getDeliveryAddress().isBlank())
+                    ? invoiceDelivery.getDeliveryAddress()
+                    : "—";
+
+            addInvoiceInfoRow(grid, 0, "Cliente", customerName);
+            addInvoiceInfoRow(grid, 1, "Teléfono", formatInvoicePhone(invoiceDelivery.getPhoneCustomer()));
+            addInvoiceInfoRow(grid, 2, "Dirección de entrega", address);
+            addInvoiceInfoRow(grid, 3, "Zona de entrega", "Zona " + invoiceDelivery.getDeliveryZone());
+        }
+
+        return grid;
+    }
+
+    private void addInvoiceInfoRow(GridPane grid, int rowIndex, String key, String value) {
+        Label lblKey = new Label(key);
+        lblKey.getStyleClass().add("invoice-info-key");
+        lblKey.setWrapText(true);
+        lblKey.setMinHeight(Region.USE_PREF_SIZE);
+
+        Label lblValue = new Label(value);
+        lblValue.getStyleClass().add("invoice-info-value");
+        lblValue.setWrapText(true);
+        lblValue.setMaxWidth(Double.MAX_VALUE);
+        lblValue.setMinHeight(Region.USE_PREF_SIZE);
+
+        grid.add(lblKey, 0, rowIndex);
+        grid.add(lblValue, 1, rowIndex);
+    }
+
+    private VBox createInvoiceSummaryBox(Invoice invoice) {
+        VBox summaryBox = new VBox(8.0);
+
+        summaryBox.getChildren().add(createInvoiceSummaryRow(
+                "Subtotal",
+                formatInvoiceMoney(invoice.getSubtotal()),
+                "invoice-line-value"
+        ));
+
+        if (invoice.getDiscountTotal() > 0) {
+            summaryBox.getChildren().add(createInvoiceSummaryRow(
+                    "Descuentos",
+                    "-" + formatInvoiceMoney(invoice.getDiscountTotal()),
+                    "invoice-line-discount"
+            ));
+        }
+
+        int taxRatePct = (int) Math.round(Invoice.TAX_RATE * 100);
+        summaryBox.getChildren().add(createInvoiceSummaryRow(
+                "Impuesto al consumo (" + taxRatePct + "%)",
+                formatInvoiceMoney(invoice.getTax()),
+                "invoice-line-value"
+        ));
+
+        if (invoice instanceof InvoiceTable invoiceTable) {
+            summaryBox.getChildren().add(createInvoiceSummaryRow(
+                    "Propina",
+                    formatInvoiceMoney(invoiceTable.getTipAmount()),
+                    "invoice-line-value"
+            ));
+        } else if (invoice instanceof InvoiceDelivery invoiceDelivery) {
+            summaryBox.getChildren().add(createInvoiceSummaryRow(
+                    "Valor de domicilio (zona " + invoiceDelivery.getDeliveryZone() + ")",
+                    formatInvoiceMoney(invoiceDelivery.getDeliveryFee()),
+                    "invoice-line-value"
+            ));
+        }
+
+        return summaryBox;
+    }
+
+    private HBox createInvoiceSummaryRow(String labelText, String valueText, String valueStyleClass) {
+        Label lblLeft = new Label(labelText);
+        lblLeft.getStyleClass().add("invoice-line-label");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Label lblRight = new Label(valueText);
+        lblRight.getStyleClass().add(valueStyleClass);
+        lblRight.setMinWidth(Region.USE_PREF_SIZE);
+
+        HBox row = new HBox(10.0, lblLeft, spacer, lblRight);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    private HBox createInvoiceTotalBox(Invoice invoice) {
+        Label lblTotalTitle = new Label("Total");
+        lblTotalTitle.getStyleClass().add("invoice-total-label");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Label lblTotalValue = new Label(formatInvoiceMoney(invoice.getTotal()));
+        lblTotalValue.getStyleClass().add("invoice-total-value");
+        lblTotalValue.setMinWidth(Region.USE_PREF_SIZE);
+
+        HBox totalBox = new HBox(10.0, lblTotalTitle, spacer, lblTotalValue);
+        totalBox.setAlignment(Pos.CENTER_LEFT);
+        totalBox.getStyleClass().add("invoice-total-box");
+        return totalBox;
+    }
+
+    private String formatInvoiceTipStatus(InvoiceTable invoiceTable) {
+        TipType tipType = invoiceTable.getTipType();
+        if (tipType == null || tipType == TipType.SIN_PROPINA || invoiceTable.getTipAmount() <= 0) {
+            return "Sin propina";
+        }
+        long roundedPct = Math.round(invoiceTable.getTipPercentage());
+        String pctText = (invoiceTable.getTipPercentage() == roundedPct)
+                ? String.valueOf(roundedPct)
+                : String.format(Locale.US, "%.1f", invoiceTable.getTipPercentage()).replace(".", ",");
+
+        if (tipType == TipType.SUGERIDA) {
+            return "Sugerida (" + pctText + "%)";
+        }
+        return "Personalizada (" + pctText + "%)";
+    }
+
+    private String formatInvoicePhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return "—";
+        }
+        String digits = phone.replaceAll("\\D", "");
+        if (digits.length() == 10) {
+            return digits.substring(0, 3) + " " + digits.substring(3, 6) + " " + digits.substring(6);
+        }
+        return phone.trim();
+    }
+
+    private String formatInvoiceMoney(double amount) {
+        return String.format(Locale.US, "$%,.0f", amount).replace(",", ".");
     }
 
     private void showSection(VBox targetView) {

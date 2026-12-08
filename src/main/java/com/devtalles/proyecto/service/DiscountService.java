@@ -10,6 +10,7 @@ import com.devtalles.proyecto.repository.RestaurantRepositoryService;
 import com.devtalles.proyecto.utils.Validates;
 
 import java.time.DayOfWeek;
+import java.util.Comparator;
 import java.util.List;
 
 public class DiscountService implements DiscountRepository {
@@ -48,7 +49,6 @@ public class DiscountService implements DiscountRepository {
             Validates.validateText(targetName, "Debe especificar el nombre de la categoría para este descuento");
             formattedTarget = targetName.trim();
 
-            // Verificar que la categoría realmente exista en el restaurante
             String categorySearch = formattedTarget;
             boolean categoryExists = restaurantRepositoryService.getCategories()
                     .stream()
@@ -62,7 +62,6 @@ public class DiscountService implements DiscountRepository {
             Validates.validateText(targetName, "Debe especificar el nombre del producto para este descuento");
             formattedTarget = targetName.trim();
 
-            // Verificar que el producto realmente exista en alguna categoría
             String productSearch = formattedTarget;
             boolean productExists = restaurantRepositoryService.getCategories()
                     .stream()
@@ -111,7 +110,6 @@ public class DiscountService implements DiscountRepository {
 
         Discount discount = getDiscountById(idDiscount);
 
-        // Validar y formatear el objetivo del descuento actualizado
         String formattedTarget = validateAndFormatTarget(updatedDiscount.getScope(), updatedDiscount.getTargetName());
 
         discount.setDayWeek(updatedDiscount.getDayWeek());
@@ -147,9 +145,8 @@ public class DiscountService implements DiscountRepository {
         restaurantRepositoryService.saveChanges();
     }
 
-    @Override
-    public List<Discount> getApplicableDiscounts(Product product, Category category, DayOfWeek currentDay) {
-        if (product == null || category == null || currentDay == null) {
+    private List<Discount> getApplicableDiscounts(Product product, Category category, DayOfWeek currentDay) {
+        if (product == null || currentDay == null) {
             return List.of();
         }
 
@@ -159,8 +156,10 @@ public class DiscountService implements DiscountRepository {
                 .filter(d -> d.getDayWeek() == currentDay)
                 .filter(d -> switch (d.getScope()) {
                     case TODOS -> true;
-                    case CATEGORIA -> d.getTargetName() != null && d.getTargetName().equalsIgnoreCase(category.getCategoryName());
-                    case PRODUCTO -> d.getTargetName() != null && d.getTargetName().equalsIgnoreCase(product.getNameProduct());
+                    case CATEGORIA -> category != null && d.getTargetName() != null
+                            && d.getTargetName().equalsIgnoreCase(category.getCategoryName());
+                    case PRODUCTO -> d.getTargetName() != null
+                            && d.getTargetName().equalsIgnoreCase(product.getNameProduct());
                 })
                 .toList();
     }

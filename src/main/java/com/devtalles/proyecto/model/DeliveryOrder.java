@@ -6,12 +6,14 @@ import com.devtalles.proyecto.exceptions.InvalidTextException;
 import com.devtalles.proyecto.utils.Validates;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 public class DeliveryOrder extends Order{
     private Customer customer;
     private String deliveryAddress;

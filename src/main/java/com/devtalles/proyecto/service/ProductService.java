@@ -3,9 +3,16 @@ package com.devtalles.proyecto.service;
 import com.devtalles.proyecto.exceptions.*;
 import com.devtalles.proyecto.interfaces.ProductRepository;
 import com.devtalles.proyecto.model.Category;
+import com.devtalles.proyecto.model.Discount;
+import com.devtalles.proyecto.model.DiscountScope;
+import com.devtalles.proyecto.model.Order;
+import com.devtalles.proyecto.model.OrderDetail;
+import com.devtalles.proyecto.model.OrderStatus;
 import com.devtalles.proyecto.model.Product;
 import com.devtalles.proyecto.repository.RestaurantRepositoryService;
 import com.devtalles.proyecto.utils.Validates;
+
+import java.util.List;
 
 public class ProductService implements ProductRepository {
 
@@ -84,14 +91,34 @@ public class ProductService implements ProductRepository {
                     .anyMatch(p -> p.getNameProduct().equalsIgnoreCase(formattedNewName) && p.getIdProduct() != idProduct);
 
             if (nameExists) {
-                throw new InvalidProductException("Ya existe otro producto con el ID '" + updatedProduct.getIdProduct() + "'.");
+                throw new InvalidProductException("Ya existe otro producto con el nombre '" + formattedNewName + "'.");
             }
         }
 
+        String previousName = existingProduct.getNameProduct();
         existingProduct.setNameProduct(formattedNewName);
         existingProduct.setPriceProduct(updatedProduct.getPriceProduct());
         existingProduct.setDescriptionProduct(updatedProduct.getDescriptionProduct().trim());
         existingProduct.setStockProduct(updatedProduct.getStockProduct());
+
+        List<Discount> discounts = restaurantRepositoryService.getDiscounts();
+        if (discounts != null && previousName != null && !previousName.equals(formattedNewName)) {
+            for (Discount discount : discounts) {
+                if (discount != null
+                        && discount.getScope() == DiscountScope.PRODUCTO
+                        && discount.getTargetName() != null
+                        && discount.getTargetName().equalsIgnoreCase(previousName)) {
+                    discount.setTargetName(formattedNewName);
+                }
+            }
+        }
+
+        if(existingProduct.getStockProduct() == 0) {
+            NoAvailableProduct(existingProduct.getIdProduct());
+        }
+        else {
+            availableProduct(existingProduct.getIdProduct());
+        }
 
         restaurantRepositoryService.saveChanges();
     }
@@ -134,6 +161,24 @@ public class ProductService implements ProductRepository {
                 .findFirst()
                 .orElseThrow(() -> new ProductNotFoundException("El producto con ID " + idProduct + " no existe."));
 
+        List<Order> orders = restaurantRepositoryService.getOrders();
+        if (orders != null) {
+            for (Order order : orders) {
+                if (order != null
+                        && (order.getOrderStatus() == OrderStatus.ABIERTO || order.getOrderStatus() == OrderStatus.ENTREGADO)
+                        && order.getDetails() != null) {
+                    for (OrderDetail detail : order.getDetails()) {
+                        if (detail != null && detail.getProduct() != null
+                                && detail.getProduct().getIdProduct() == idProduct) {
+                            throw new InvalidProductException(
+                                    "No se puede eliminar el producto porque está asociado al pedido activo #"
+                                    + order.getOrderId() + ".");
+                        }
+                    }
+                }
+            }
+        }
+
         category.getProducts().removeIf(p -> p.getIdProduct() == idProduct);
         restaurantRepositoryService.saveChanges();
     }
@@ -147,14 +192,9 @@ public class ProductService implements ProductRepository {
             throw new InvalidProductException("El stock del producto no puede ser negativo.");
         }
 
-        if(newStock == 0) {
-            NoAvailableProduct(idProduct);
-        } else {
-            availableProduct(idProduct);
-        }
-
         Product product = getProductById(idProduct);
         product.setStockProduct(newStock);
+        product.setAvailabilityProduct(newStock > 0);
         restaurantRepositoryService.saveChanges();
     }
 

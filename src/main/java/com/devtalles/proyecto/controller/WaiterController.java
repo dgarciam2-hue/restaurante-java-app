@@ -3,6 +3,7 @@ package com.devtalles.proyecto.controller;
 import com.devtalles.proyecto.exceptions.*;
 import com.devtalles.proyecto.model.*;
 import com.devtalles.proyecto.service.*;
+import com.devtalles.proyecto.utils.PdfGenerator;
 import com.devtalles.proyecto.utils.RestaurantAlert;
 import com.devtalles.proyecto.utils.ReusableCards;
 import javafx.fxml.FXML;
@@ -16,6 +17,7 @@ import javafx.stage.Stage;
 import lombok.Setter;
 
 import java.io.IOException;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -41,6 +43,8 @@ public class WaiterController {
                 .orElse(0)) + 1;
     }
 
+    @Setter InvoiceService invoiceService;
+
     @FXML private Label lblUserInitial;
     @FXML private Label lblUserName;
     @FXML private Label lblUserStatus;
@@ -52,6 +56,14 @@ public class WaiterController {
     @FXML private Label lblOrderDynamicId;
     @FXML private Label quantityProducts;
     @FXML private Label lblUpdateOrderQty;
+    @FXML private Label lblIdOrderInvoice;
+    @FXML private Label lblOrderInvoiceDescription;
+    @FXML private Label lblSubtotalInvoice;
+    @FXML private Label lblDiscountInvoice;
+    @FXML private Label lblTaxInvoice;
+    @FXML private Label lblAdittionalDeliveryInvoice;
+    @FXML private Label valueTipSuggested;
+    @FXML private Label lblTotalInvoice;
 
     @FXML private ComboBox<Integer> cmbDeliveryZone;
     @FXML private ComboBox<Category> cmbUpdateOrderCategory;
@@ -61,12 +73,20 @@ public class WaiterController {
     @FXML private TextField txtCustomerName;
     @FXML private TextField txtCustomerAddress;
     @FXML private TextField txtDeliveryAddress;
+    @FXML private TextField txtPersonalizedTip;
 
     @FXML private Button btnLogout;
     @FXML private Button btnTable;
     @FXML private Button btnDelivery;
     @FXML private Button btnSaveOrder;
     @FXML private Button btnSaveUpdateOrder;
+    @FXML private Button btnCancelInvoice;
+    @FXML private Button btnGeneratePdfInvoice;
+    @FXML private Button btnConfirmInvoice;
+
+    @FXML private ToggleButton tbSuggested;
+    @FXML private ToggleButton tbPersonalized;
+    @FXML private ToggleButton tbNothing;
 
     @FXML private FlowPane availableTablesContainer;
     @FXML private FlowPane availableProductsInCategory;
@@ -75,12 +95,15 @@ public class WaiterController {
     @FXML private VBox orderCategoriesContainer;
     @FXML private VBox emptyOrderStateBox;
     @FXML private VBox containerForAddedProducts;
+    @FXML private VBox containerTipsInvoices;
+    @FXML private HBox containerAdditionalValuesInvoice;
 
     @FXML private StackPane modalTypeOrderOverlay;
     @FXML private StackPane viewTableForm;
     @FXML private StackPane viewDeliveryForm;
     @FXML private StackPane viewSectionAvailableProducts;
     @FXML private StackPane viewSectionOrders;
+    @FXML private StackPane modalInvoiceOrder;
 
     @FXML private ScrollPane spaceForAddedProducts;
 
@@ -95,6 +118,8 @@ public class WaiterController {
     private final List<OrderDetail> updateOrderDetails = new ArrayList<>();
 
     private Order editingOrder = null;
+    private Order billingOrder = null;
+    private Invoice confirmedInvoice = null;
 
     private Table selectedTable = null;
     private Customer selectedCustomer = null;
@@ -105,6 +130,7 @@ public class WaiterController {
 
     private final ToggleGroup tableSelectionGroup = new ToggleGroup();
     private final ToggleGroup categoryFilterGroup = new ToggleGroup();
+    @FXML private ToggleGroup tipTypeGroup;
     private Category selectedFilterCategory = null;
     private final List<OrderDetail> selectedOrderDetails = new ArrayList<>();
 
@@ -124,6 +150,8 @@ public class WaiterController {
         if (btnSaveUpdateOrder != null) {
             btnSaveUpdateOrder.setOnAction(e -> handleSaveOrUpdateOrder());
         }
+        updatePersonalizedTipVisibility();
+        setupInvoiceTipControls();
     }
 
     @FXML
@@ -147,6 +175,7 @@ public class WaiterController {
             authController.setCustomerService(this.customerService);
             authController.setOrderDetailService(this.orderDetailService);
             authController.setOrderService(this.orderService);
+            authController.setInvoiceService(this.invoiceService);
 
             Stage currentStage = (Stage) lblUserName.getScene().getWindow();
             currentStage.getScene().setRoot(root);
@@ -161,19 +190,285 @@ public class WaiterController {
     public void handleOpenNewOrderModal() {
         this.editingOrder = null;
         if(lblOrderModalTitle != null) lblOrderModalTitle.setText("Nuevo pedido");
+        txtCustomerPhone.clear();
+        txtCustomerName.clear();
+        txtCustomerAddress.clear();
+        txtDeliveryAddress.clear();
         modalTypeOrderOverlay.setManaged(true);
         modalTypeOrderOverlay.setVisible(true);
         showOrderTableForm();
         renderAvailableTables();
     }
 
-    /** Callback del botón "Actualizar" de las tarjetas de pedido (ReusableCards). */
     private void handleUpdateOrder(Order order) {
         if (order == null) return;
         this.editingOrder = order;
         loadOrderForUpdate(order);
         modalUpdateOrder.setManaged(true);
         modalUpdateOrder.setVisible(true);
+    }
+
+    private void handleBillOrder(Order order) {
+        if (order == null) return;
+
+        if (order.getOrderStatus() != OrderStatus.ABIERTO) {
+            RestaurantAlert.showError(
+                    lblUserName.getScene().getWindow(),
+                    "Pedido no facturable",
+                    "Solo se pueden facturar pedidos en estado ABIERTO.",
+                    "Aceptar"
+            );
+            return;
+        }
+
+        if (invoiceService.hasInvoice(order.getOrderId())) {
+            RestaurantAlert.showError(
+                    lblUserName.getScene().getWindow(),
+                    "Pedido ya facturado",
+                    "El pedido #" + order.getOrderId() + " ya tiene una factura registrada.",
+                    "Aceptar"
+            );
+            return;
+        }
+
+        this.billingOrder = order;
+        this.confirmedInvoice = null;
+
+        setTipControlsDisabled(false);
+        txtPersonalizedTip.clear();
+        tbSuggested.setSelected(true);
+        updatePersonalizedTipVisibility();
+
+        if (btnConfirmInvoice != null) {
+            btnConfirmInvoice.setDisable(false);
+        }
+        if (btnGeneratePdfInvoice != null) {
+            btnGeneratePdfInvoice.setDisable(true);
+        }
+
+        lblIdOrderInvoice.setText("Pedido #" + order.getOrderId());
+
+        if (order instanceof TableOrder tableOrder) {
+            lblOrderInvoiceDescription.setText("Mesa " + tableOrder.getTable().getNumberTable());
+            containerAdditionalValuesInvoice.setManaged(false);
+            containerAdditionalValuesInvoice.setVisible(false);
+            containerTipsInvoices.setManaged(true);
+            containerTipsInvoices.setVisible(true);
+        } else if (order instanceof DeliveryOrder deliveryOrder) {
+            lblOrderInvoiceDescription.setText("Cliente " + deliveryOrder.getCustomer().getCustomerName());
+            containerTipsInvoices.setManaged(false);
+            containerTipsInvoices.setVisible(false);
+            containerAdditionalValuesInvoice.setManaged(true);
+            containerAdditionalValuesInvoice.setVisible(true);
+        }
+
+        if (!refreshInvoicePreview()) {
+            this.billingOrder = null;
+            return;
+        }
+
+        modalInvoiceOrder.setManaged(true);
+        modalInvoiceOrder.setVisible(true);
+    }
+
+    private void setupInvoiceTipControls() {
+        tipTypeGroup.selectedToggleProperty().addListener((obs, oldToggle, newToggle) -> {
+            if (newToggle == null && oldToggle != null) {
+                tipTypeGroup.selectToggle(oldToggle);
+                return;
+            }
+            updatePersonalizedTipVisibility();
+            if (billingOrder != null && confirmedInvoice == null) {
+                refreshInvoicePreview();
+            }
+        });
+
+        if (txtPersonalizedTip != null) {
+            txtPersonalizedTip.setTextFormatter(new TextFormatter<>(change -> {
+                String newText = change.getControlNewText().trim();
+                if (newText.isEmpty()) {
+                    return change;
+                }
+                if (!newText.matches("\\d{0,3}([.,]\\d{0,2})?")) {
+                    return null;
+                }
+                try {
+                    double value = Double.parseDouble(newText.replace(',', '.'));
+                    return (value >= 0.0 && value <= 100.0) ? change : null;
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+            }));
+
+            txtPersonalizedTip.textProperty().addListener((obs, oldVal, newVal) -> {
+                if (billingOrder != null && confirmedInvoice == null && tbPersonalized.isSelected()) {
+                    refreshInvoicePreview();
+                }
+            });
+        }
+    }
+
+    private void setTipControlsDisabled(boolean disabled) {
+        if (tbSuggested != null) tbSuggested.setDisable(disabled);
+        if (tbPersonalized != null) tbPersonalized.setDisable(disabled);
+        if (tbNothing != null) tbNothing.setDisable(disabled);
+        if (txtPersonalizedTip != null) txtPersonalizedTip.setDisable(disabled);
+    }
+
+    private TipType getSelectedTipType() {
+        if (tbPersonalized != null && tbPersonalized.isSelected()) {
+            return TipType.PERSONALIZADA;
+        }
+        if (tbNothing != null && tbNothing.isSelected()) {
+            return TipType.SIN_PROPINA;
+        }
+        return TipType.SUGERIDA;
+    }
+
+    private double parseCustomTipPercentage() throws InvalidInvoiceException {
+        if (txtPersonalizedTip == null) {
+            return 0.0;
+        }
+        String raw = txtPersonalizedTip.getText();
+        if (raw == null || raw.trim().isEmpty()) {
+            return 0.0;
+        }
+        try {
+            double pct = Double.parseDouble(raw.trim().replace(',', '.'));
+            InvoiceValidator.validateTipPercentage(pct);
+            return pct;
+        } catch (NumberFormatException e) {
+            throw new InvalidInvoiceException("El porcentaje de propina debe ser un número válido entre 0 y 100.");
+        }
+    }
+
+    private boolean refreshInvoicePreview() {
+        if (billingOrder == null) {
+            return false;
+        }
+        try {
+            TipType tipType = getSelectedTipType();
+            double customTipPct = (tipType == TipType.PERSONALIZADA) ? parseCustomTipPercentage() : 0.0;
+
+            InvoiceSummary summary = invoiceService.preview(billingOrder, tipType, customTipPct);
+
+            lblSubtotalInvoice.setText(formatMoney(summary.subtotal()));
+            lblDiscountInvoice.setText("-" + formatMoney(summary.discountTotal()));
+            lblTaxInvoice.setText(formatMoney(summary.tax()));
+            valueTipSuggested.setText(formatMoney(summary.suggestedTipAmount()));
+            if (!summary.isTableOrder()) {
+                lblAdittionalDeliveryInvoice.setText("+" + formatMoney(summary.deliveryFee()));
+            }
+            if (lblTotalInvoice != null) {
+                lblTotalInvoice.setText(formatMoney(summary.total()));
+            }
+            return true;
+        } catch (InvalidInvoiceException e) {
+            RestaurantAlert.showError(
+                    lblUserName.getScene().getWindow(),
+                    "Error al calcular la factura",
+                    e.getMessage(),
+                    "Aceptar"
+            );
+            return false;
+        }
+    }
+
+    @FXML
+    public void handleConfirmInvoice() {
+        if (billingOrder == null || confirmedInvoice != null) {
+            return;
+        }
+
+        try {
+            TipType tipType = getSelectedTipType();
+            double customTipPct = (tipType == TipType.PERSONALIZADA) ? parseCustomTipPercentage() : 0.0;
+
+            this.confirmedInvoice = invoiceService.confirm(billingOrder, tipType, customTipPct);
+
+            lblSubtotalInvoice.setText(formatMoney(confirmedInvoice.getSubtotal()));
+            lblDiscountInvoice.setText("-" + formatMoney(confirmedInvoice.getDiscountTotal()));
+            lblTaxInvoice.setText(formatMoney(confirmedInvoice.getTax()));
+            if (confirmedInvoice instanceof InvoiceDelivery invoiceDelivery) {
+                lblAdittionalDeliveryInvoice.setText("+" + formatMoney(invoiceDelivery.getDeliveryFee()));
+            }
+            if (lblTotalInvoice != null) {
+                lblTotalInvoice.setText(formatMoney(confirmedInvoice.getTotal()));
+            }
+
+            setTipControlsDisabled(true);
+            if (btnConfirmInvoice != null) {
+                btnConfirmInvoice.setDisable(true);
+            }
+            if (btnGeneratePdfInvoice != null) {
+                btnGeneratePdfInvoice.setDisable(false);
+            }
+
+            renderWaiterOrders();
+            renderAvailableTables();
+
+            RestaurantAlert.showSuccess(
+                    lblUserName.getScene().getWindow(),
+                    "Factura confirmada",
+                    "La factura del pedido #" + billingOrder.getOrderId() + " fue registrada correctamente. Ya puedes generar el PDF.",
+                    "Aceptar"
+            );
+        } catch (InvalidInvoiceException e) {
+            RestaurantAlert.showError(
+                    lblUserName.getScene().getWindow(),
+                    "No se pudo confirmar la factura",
+                    e.getMessage(),
+                    "Aceptar"
+            );
+        }
+    }
+
+    @FXML
+    public void handleGenerateInvoicePdf() {
+        if (confirmedInvoice == null) {
+            RestaurantAlert.showError(
+                    lblUserName.getScene().getWindow(),
+                    "Factura no confirmada",
+                    "Primero debes confirmar la factura antes de generar el PDF.",
+                    "Aceptar"
+            );
+            return;
+        }
+
+        try {
+            PdfGenerator pdfGenerator = new PdfGenerator();
+            String pdfPath = pdfGenerator.generar(confirmedInvoice);
+            RestaurantAlert.showSuccess(
+                    lblUserName.getScene().getWindow(),
+                    "Factura PDF generada",
+                    "El archivo PDF se guardó en:\n" + pdfPath,
+                    "Aceptar"
+            );
+        } catch (IOException | IllegalArgumentException e) {
+            RestaurantAlert.showError(
+                    lblUserName.getScene().getWindow(),
+                    "Error al generar el PDF",
+                    "La factura ya quedó registrada, pero ocurrió un error al generar el PDF: " + e.getMessage(),
+                    "Aceptar"
+            );
+        }
+    }
+
+    @FXML
+    public void handleCloseInvoiceModal() {
+        modalInvoiceOrder.setVisible(false);
+        modalInvoiceOrder.setManaged(false);
+        this.billingOrder = null;
+        this.confirmedInvoice = null;
+    }
+
+    private void updatePersonalizedTipVisibility() {
+        boolean isPersonalized = tbPersonalized.isSelected();
+        txtPersonalizedTip.setManaged(isPersonalized);
+        txtPersonalizedTip.setVisible(isPersonalized);
+        if (!isPersonalized) {
+            txtPersonalizedTip.clear();
+        }
     }
 
     @FXML
@@ -430,6 +725,7 @@ public class WaiterController {
                 }
             } catch (InvalidTextException e) {
                 RestaurantAlert.showError(lblUserName.getScene().getWindow(), "Entrada inválida", e.getMessage(), "Aceptar");
+                return;
             }
 
             if (!validateDeliveryForm()) {
@@ -438,11 +734,14 @@ public class WaiterController {
 
             if (this.selectedCustomer == null) {
                 try {
-                    customerService.addCustomer(txtCustomerName.getText().trim(),
+                    this.selectedCustomer = customerService.addCustomer(
+                            txtCustomerName.getText().trim(),
                             txtCustomerAddress.getText().trim(),
-                            txtCustomerPhone.getText().trim());
+                            txtCustomerPhone.getText().trim()
+                    );
                 } catch (InvalidTextException | InvalidCustomerException e) {
                     RestaurantAlert.showError(lblUserName.getScene().getWindow(), "Cliente no válido", e.getMessage(), "Aceptar");
+                    return;
                 }
             }
 
@@ -703,6 +1002,20 @@ public class WaiterController {
         card.getChildren().addAll(infoBox, qtyBox, lblSubtotal, btnDelete);
 
         btnPlus.setOnAction(e -> {
+            int availableStock = product.getStockProduct();
+            try {
+                availableStock = productService.getProductById(product.getIdProduct()).getStockProduct();
+            } catch (ProductNotFoundException ignored) {
+            }
+            if (detail.getAmount() >= availableStock) {
+                RestaurantAlert.showError(
+                        lblUserName.getScene().getWindow(),
+                        "Stock insuficiente",
+                        "Solo hay " + availableStock + " unidad(es) disponible(s) de '" + product.getNameProduct() + "'.",
+                        "Aceptar"
+                );
+                return;
+            }
             detail.setAmount(detail.getAmount() + 1);
             refreshSummaryCard(detail, lblQty, lblSubtotal);
         });
@@ -717,7 +1030,7 @@ public class WaiterController {
         btnDelete.setOnAction(e -> {
             selectedOrderDetails.remove(detail);
             renderOrderSummarySection();
-            handleCategoryProducts(null);
+            handleCategoryProducts(this.selectedFilterCategory);
         });
 
         return card;
@@ -768,16 +1081,22 @@ public class WaiterController {
 
         if (viewTableForm.isVisible()) {
             try {
+                Map<Product, Integer> stockDeductions = validateAndConsolidateNewOrderDetails();
                 TableOrder newTableOrder = new TableOrder(defaultOrderId, java.time.LocalDateTime.now(), OrderStatus.ABIERTO,
                         selectedTable);
 
-                for(OrderDetail detail: selectedOrderDetails) {
+                for (OrderDetail detail : selectedOrderDetails) {
                     orderDetailService.addOrderDetail(newTableOrder, detail.getProduct(), detail.getAmount());
-                    productService.updateProductStock(detail.getProduct().getIdProduct(), detail.getProduct().getStockProduct() - detail.getAmount());
                 }
 
                 orderService.addOrder(newTableOrder);
                 orderService.addOrderToWaiter(newTableOrder, idUserLogged);
+
+                for (Map.Entry<Product, Integer> entry : stockDeductions.entrySet()) {
+                    Product catalogProduct = entry.getKey();
+                    productService.updateProductStock(catalogProduct.getIdProduct(), catalogProduct.getStockProduct() - entry.getValue());
+                }
+
                 defaultOrderId++;
 
                 RestaurantAlert.showSuccess(lblUserName.getScene().getWindow(), "Pedido guardado", "El pedido de la mesa " + selectedTable.getNumberTable() + " se ha guardado correctamente.", "Aceptar");
@@ -794,16 +1113,22 @@ public class WaiterController {
         }
         else if(viewDeliveryForm.isVisible()) {
             try {
+                Map<Product, Integer> stockDeductions = validateAndConsolidateNewOrderDetails();
                 DeliveryOrder newDeliveryOrder = new DeliveryOrder(defaultOrderId, java.time.LocalDateTime.now(), OrderStatus.ABIERTO,
                         deliveryAddress, selectedCustomer, selectedZone);
 
-                for(OrderDetail detail: selectedOrderDetails) {
+                for (OrderDetail detail : selectedOrderDetails) {
                     orderDetailService.addOrderDetail(newDeliveryOrder, detail.getProduct(), detail.getAmount());
-                    productService.updateProductStock(detail.getProduct().getIdProduct(), detail.getProduct().getStockProduct() - detail.getAmount());
                 }
 
                 orderService.addOrder(newDeliveryOrder);
                 orderService.addOrderToWaiter(newDeliveryOrder, idUserLogged);
+
+                for (Map.Entry<Product, Integer> entry : stockDeductions.entrySet()) {
+                    Product catalogProduct = entry.getKey();
+                    productService.updateProductStock(catalogProduct.getIdProduct(), catalogProduct.getStockProduct() - entry.getValue());
+                }
+
                 defaultOrderId++;
 
                 selectedCustomer = null;
@@ -819,6 +1144,34 @@ public class WaiterController {
             }
         }
         renderWaiterOrders();
+    }
+
+    private Map<Product, Integer> validateAndConsolidateNewOrderDetails()
+            throws InvalidOrderDetailException, ProductNotFoundException {
+        Map<Integer, Integer> requestedQuantities = new LinkedHashMap<>();
+        for (OrderDetail detail : selectedOrderDetails) {
+            if (detail == null || detail.getProduct() == null) {
+                throw new InvalidOrderDetailException("Todos los detalles deben tener un producto válido.");
+            }
+            if (detail.getAmount() <= 0) {
+                throw new InvalidOrderDetailException("La cantidad de '" + detail.getProduct().getNameProduct() + "' debe ser de al menos uno.");
+            }
+            requestedQuantities.merge(detail.getProduct().getIdProduct(), detail.getAmount(), Integer::sum);
+        }
+
+        Map<Product, Integer> validatedStockDeductions = new LinkedHashMap<>();
+        for (Map.Entry<Integer, Integer> entry : requestedQuantities.entrySet()) {
+            Product catalogProduct = productService.getProductById(entry.getKey());
+            int totalRequested = entry.getValue();
+            if (totalRequested > catalogProduct.getStockProduct()) {
+                throw new InvalidOrderDetailException(
+                        "Stock insuficiente para '" + catalogProduct.getNameProduct()
+                        + "'. Disponible: " + catalogProduct.getStockProduct()
+                        + ", solicitado: " + totalRequested + ".");
+            }
+            validatedStockDeductions.put(catalogProduct, totalRequested);
+        }
+        return validatedStockDeductions;
     }
 
     public void loadOrderForUpdate(Order order) {
@@ -955,7 +1308,7 @@ public class WaiterController {
             List<Order> allOrders = userService.getOrdersByWaiterId(idUserLogged);
 
             for (Order order : allOrders) {
-                VBox orderCard = ReusableCards.createWaiterCardNode(order, orderService, this::handleUpdateOrder);
+                VBox orderCard = ReusableCards.createWaiterCardNode(order, orderService, this::handleUpdateOrder, this::handleBillOrder);
                 ordersContainer.getChildren().add(orderCard);
             }
         } catch (UserNotFoundException e) {
@@ -1057,10 +1410,4 @@ public class WaiterController {
         lblUpdateOrderQty.setText("1");
         renderUpdateOrderProducts();
     }
-
-    private void handleInvoiceOrder(Order order) {
-
-    }
-
-
 }

@@ -35,35 +35,41 @@ public class UserService implements UserRepository {
         Validates.validateText(userName, "El nombre de usuario no puede ser nulo o vacío");
         Validates.validateText(email, "El email no puede ser nulo o vacío");
 
-        if(userName.contains(" ") || userName.length() > 10) {
+        String formattedUserName = userName.trim();
+        String formattedEmail = email.trim();
+
+        if(formattedUserName.contains(" ") || formattedUserName.length() > 10) {
             throw new IllegalArgumentException("El nombre de usuario no puede contener espacios ni superar los 10 caracteres");
         }
 
-        if (!email.contains("@") || !email.contains(".") || email.contains(" ") || email.length() > 20) {
+        if (!formattedEmail.contains("@") || !formattedEmail.contains(".") || formattedEmail.contains(" ") || formattedEmail.length() > 254) {
             throw new IllegalArgumentException("El correo electrónico no tiene un formato válido.");
         }
 
         boolean existsName = restaurantRepositoryService.getUsers()
                 .stream()
-                .anyMatch(u -> u.getUserName().equalsIgnoreCase(userName));
+                .anyMatch(u -> u.getUserName().equalsIgnoreCase(formattedUserName));
 
         if(existsName) {
-            throw new UserAlreadyExistsException("Ya existe un usuario registrado con el nombre de usuario: " + userName);
+            throw new UserAlreadyExistsException("Ya existe un usuario registrado con el nombre de usuario: " + formattedUserName);
         }
 
         boolean existsEmail = restaurantRepositoryService.getUsers()
                 .stream()
-                .anyMatch(u -> u.getEmail().equalsIgnoreCase(email));
+                .anyMatch(u -> u.getEmail().equalsIgnoreCase(formattedEmail));
 
         if(existsEmail) {
-            throw new UserAlreadyExistsException("Ya existe un usuario registrado con el correo: " + email);
+            throw new UserAlreadyExistsException("Ya existe un usuario registrado con el correo: " + formattedEmail);
         }
 
-        RoleUser assignedRole = determineRoleByEmail(email);
+        RoleUser assignedRole = determineRoleByEmail(formattedEmail);
         int newId = restaurantRepositoryService.getUsers()
-                .size() + 1;
+                .stream()
+                .mapToInt(User::getId)
+                .max()
+                .orElse(0) + 1;
 
-        User newUser = new User(newId, userName, email, assignedRole);
+        User newUser = new User(newId, formattedUserName, formattedEmail, assignedRole);
         restaurantRepositoryService.getUsers().add(newUser);
         restaurantRepositoryService.saveChanges();
 

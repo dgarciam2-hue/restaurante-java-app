@@ -28,6 +28,7 @@ public class MainApp extends Application {
         CustomerService customerService = new CustomerService(restaurantRepositoryService);
         OrderDetailService orderDetailService = new OrderDetailService(restaurantRepositoryService);
         OrderService orderService = new OrderService(restaurantRepositoryService);
+        InvoiceService invoiceService = new InvoiceService(restaurantRepositoryService, discountService, categoryService);
 
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/AuthView.fxml"));
         Parent root = loader.load();
@@ -41,6 +42,7 @@ public class MainApp extends Application {
         authController.setCustomerService(customerService);
         authController.setOrderDetailService(orderDetailService);
         authController.setOrderService(orderService);
+        authController.setInvoiceService(invoiceService);
 
         Scene scene = new Scene(root);
         scene.getStylesheets().add(getClass().getResource("/styles/global.css").toExternalForm());

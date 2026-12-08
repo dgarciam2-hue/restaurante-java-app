@@ -4,7 +4,10 @@ import com.devtalles.proyecto.exceptions.InvalidNumberException;
 import com.devtalles.proyecto.exceptions.InvalidTableException;
 import com.devtalles.proyecto.exceptions.TableNotFoundException;
 import com.devtalles.proyecto.interfaces.TableRepository;
+import com.devtalles.proyecto.model.Order;
+import com.devtalles.proyecto.model.OrderStatus;
 import com.devtalles.proyecto.model.Table;
+import com.devtalles.proyecto.model.TableOrder;
 import com.devtalles.proyecto.model.TableStatus;
 import com.devtalles.proyecto.repository.RestaurantRepositoryService;
 import com.devtalles.proyecto.utils.Validates;
@@ -60,13 +63,31 @@ public class TableService implements TableRepository {
     public void deleteTable(int numberTable) throws InvalidTableException, TableNotFoundException {
         TableValidator.validate(numberTable);
 
-        boolean removed = restaurantRepositoryService.getTables()
-                .removeIf(t -> t.getNumberTable() == numberTable);
+        Table existingTable = restaurantRepositoryService.getTables()
+                .stream()
+                .filter(t -> t.getNumberTable() == numberTable)
+                .findFirst()
+                .orElseThrow(() -> new TableNotFoundException("La mesa " + numberTable + " no existe"));
 
-        if(!removed) {
-            throw new TableNotFoundException("La mesa " + numberTable + " no existe");
+        if (existingTable.getTableStatus() != TableStatus.LIBRE) {
+            throw new InvalidTableException(
+                    "No se puede eliminar la mesa " + numberTable + " porque está en estado " + existingTable.getTableStatus() + ".");
         }
 
+        List<Order> orders = restaurantRepositoryService.getOrders();
+        if (orders != null) {
+            boolean hasActiveOrder = orders.stream()
+                    .anyMatch(o -> o instanceof TableOrder tableOrder
+                            && tableOrder.getTable() != null
+                            && tableOrder.getTable().getNumberTable() == numberTable
+                            && (o.getOrderStatus() == OrderStatus.ABIERTO || o.getOrderStatus() == OrderStatus.ENTREGADO));
+            if (hasActiveOrder) {
+                throw new InvalidTableException(
+                        "No se puede eliminar la mesa " + numberTable + " porque tiene un pedido activo asociado.");
+            }
+        }
+
+        restaurantRepositoryService.getTables().remove(existingTable);
         restaurantRepositoryService.saveChanges();
     }
 

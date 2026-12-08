@@ -32,7 +32,7 @@ public class ReusableCards {
     /**
      * @param onUpdate acción a ejecutar al pulsar "Actualizar"; recibe el pedido de la tarjeta.
      */
-    public static VBox createWaiterCardNode(Order order, OrderService orderService, Consumer<Order> onUpdate) {
+    public static VBox createWaiterCardNode(Order order, OrderService orderService, Consumer<Order> onUpdate, Consumer<Order> onBill) {
         VBox card = createOrderCardNode(order, orderService);
 
         boolean finalized = order.getOrderStatus() == OrderStatus.CERRADO || order.getOrderStatus() == OrderStatus.CANCELADO;
@@ -55,7 +55,7 @@ public class ReusableCards {
         btnInvoice.setDisable(finalized);
         HBox.setHgrow(btnInvoice, Priority.ALWAYS);
         btnInvoice.setOnAction(e -> {
-            if(onUpdate != null) onUpdate.accept(order);
+            if(onBill != null) onBill.accept(order);
         });
 
         HBox actionsRow = new HBox(10.0, btnUpdate, btnInvoice);

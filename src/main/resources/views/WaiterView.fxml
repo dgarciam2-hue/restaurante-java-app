@@ -201,7 +201,7 @@
 
                 <VBox spacing="10.0" alignment="CENTER_LEFT" HBox.hgrow="ALWAYS">
                     <HBox>
-                        <Label text="Subtotal" styleClass="order-summary-title"/>
+                        <Label text="Subtotal" styleClass="order-invoice-title"/>
                         <Region HBox.hgrow="ALWAYS"/>
                         <Label fx:id="lblSubtotalInvoice" text="Cargando..." styleClass="order-summary-title"/>
                     </HBox>
@@ -219,12 +219,18 @@
                     <HBox>
                         <Label text="Impuesto al consumo (8%)" styleClass="order-invoice-title"/>
                         <Region HBox.hgrow="ALWAYS"/>
-                        <Label fx:id="lblTaxInvoice" text="Cargando..." styleClass="order-summary-title"/>
+                        <Label fx:id="lblTaxInvoice" text="Cargando..." styleClass="order-invoice-title"/>
                     </HBox>
 
                     <Region styleClass="update-order-divider"/>
 
-                    <VBox spacing="8.0">
+                    <HBox fx:id="containerAdditionalValuesInvoice" managed="false" visible="false">
+                        <Label text="Valor domicilio" styleClass="order-invoice-title"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <Label fx:id="lblAdittionalDeliveryInvoice" text="Cargando..." styleClass="order-invoice-title"/>
+                    </HBox>
+
+                    <VBox fx:id="containerTipsInvoices" spacing="8.0" managed="false" visible="false">
                         <Label text="Propina" styleClass="order-summary-title"/>
                         <fx:define>
                             <ToggleGroup fx:id="tipTypeGroup" />
@@ -232,53 +238,62 @@
                         <VBox spacing="8.0">
                             <ToggleButton fx:id="tbSuggested" toggleGroup="$tipTypeGroup" selected="true"
                             maxWidth="Infinity" HBox.hgrow="ALWAYS" styleClass="toggle-tip-card">
-                                <HBox spacing="12.0">
-                                    <StackPane styleClass="order-circle-tip"/>
-                                    <VBox spacing="6.0" maxWidth="Infinity" HBox.hgrow="ALWAYS">
-                                        <Label text="Sugerida (10%)" styleClass="order-tip-title"/>
-                                        <Label fx:id="valueTipSuggested" text="Cargando..." styleClass="order-tip-text"/>
-                                    </VBox>
-                                </HBox>
+                                <graphic>
+                                    <HBox spacing="12.0">
+                                        <StackPane styleClass="order-circle-tip"/>
+                                        <VBox spacing="3.0" maxWidth="Infinity" HBox.hgrow="ALWAYS">
+                                            <Label text="Sugerida (10%)" styleClass="order-tip-title"/>
+                                            <Label fx:id="valueTipSuggested" text="Cargando..." styleClass="order-tip-text"/>
+                                        </VBox>
+                                    </HBox>
+                                </graphic>
                             </ToggleButton>
 
-                            <ToggleButton fx:id="tbPersonalized" toggleGroup="$tipTypeGroup" selected="true"
-                                          maxWidth="Infinity" HBox.hgrow="ALWAYS" styleClass="toggle-tip-card">
-                                <HBox spacing="12.0">
-                                    <StackPane styleClass="order-circle-tip"/>
-                                    <VBox spacing="6.0" maxWidth="Infinity" HBox.hgrow="ALWAYS">
-                                        <Label text="Valor personalizado" styleClass="order-tip-title"/>
-                                        <Label text="El cliente indica cuánto quiere dejar" styleClass="order-tip-text"/>
-                                    </VBox>
-                                </HBox>
+                            <ToggleButton fx:id="tbPersonalized" toggleGroup="$tipTypeGroup" maxWidth="Infinity"
+                                          HBox.hgrow="ALWAYS" styleClass="toggle-tip-card">
+                                <graphic>
+                                    <HBox spacing="12.0">
+                                        <StackPane styleClass="order-circle-tip"/>
+                                        <VBox spacing="3.0" maxWidth="Infinity" HBox.hgrow="ALWAYS">
+                                            <Label text="Valor personalizado" styleClass="order-tip-title"/>
+                                            <Label text="El cliente indica cuánto quiere dejar" styleClass="order-tip-text"/>
+                                        </VBox>
+                                    </HBox>
+                                </graphic>
                             </ToggleButton>
 
-                            <TextField fx:id="txtPersonalizedTip" promptText="6%" styleClass="custom-text-field"
+                            <TextField fx:id="txtPersonalizedTip" promptText="Porcentaje (0-100)" styleClass="custom-text-field"
                             managed="false" visible="false"/>
 
-                            <ToggleButton fx:id="tbNothing" toggleGroup="$tipTypeGroup" selected="true"
-                                          maxWidth="Infinity" HBox.hgrow="ALWAYS" styleClass="toggle-tip-card">
-                                <HBox spacing="12.0">
-                                    <StackPane styleClass="order-circle-tip"/>
-                                    <VBox spacing="6.0" maxWidth="Infinity" HBox.hgrow="ALWAYS">
-                                        <Label text="Sin propina" styleClass="order-tip-title"/>
-                                        <Label text="No se agrega ningún valor" styleClass="order-tip-text"/>
-                                    </VBox>
-                                </HBox>
+                            <ToggleButton fx:id="tbNothing" toggleGroup="$tipTypeGroup" maxWidth="Infinity"
+                                          HBox.hgrow="ALWAYS" styleClass="toggle-tip-card">
+                                <graphic>
+                                    <HBox spacing="12.0">
+                                        <StackPane styleClass="order-circle-tip"/>
+                                        <VBox spacing="3.0" maxWidth="Infinity" HBox.hgrow="ALWAYS">
+                                            <Label text="Sin propina" styleClass="order-tip-title"/>
+                                            <Label text="No se agrega ningún valor" styleClass="order-tip-text"/>
+                                        </VBox>
+                                    </HBox>
+                                </graphic>
                             </ToggleButton>
-
-                            <Region styleClass="update-order-divider"/>
-
-                            <HBox>
-                                <Label text="Total a pagar"/>
-                                <Region HBox.hgrow="ALWAYS"/>
-                                <Label text="Cargando..."/>
-                            </HBox>
-
-
                         </VBox>
                     </VBox>
-
                 </VBox>
+
+                <Region styleClass="update-order-divider"/>
+
+                <HBox>
+                    <Label text="Total a pagar" styleClass="order-invoice-total"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label fx:id="lblTotalInvoice" text="Cargando..." styleClass="order-invoice-total"/>
+                </HBox>
+
+                <HBox alignment="CENTER_RIGHT" spacing="12.0">
+                    <Button fx:id="btnCancelInvoice" onAction="#handleCloseInvoiceModal" styleClass="btn-secondary" text="Cancelar" />
+                    <Button fx:id="btnGeneratePdfInvoice" onAction="#handleGenerateInvoicePdf" styleClass="btn-primary" text="Generar factura PDF" disable="true" />
+                    <Button fx:id="btnConfirmInvoice" onAction="#handleConfirmInvoice" styleClass="btn-primary" text="Confirmar factura" />
+                </HBox>
             </VBox>
         </StackPane>
     </StackPane>

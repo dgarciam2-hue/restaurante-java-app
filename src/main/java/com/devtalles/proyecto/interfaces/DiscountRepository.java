@@ -15,6 +15,5 @@ public interface DiscountRepository {
     public void updateDiscount(int idDiscount, Discount updatedDiscount) throws InvalidDiscountException, DiscountNotFoundException, InvalidTextException, InvalidObjectException, CategoryNotFoundException, ProductNotFoundException;
     public void activateDiscount(int idDiscount) throws InvalidDiscountException, DiscountNotFoundException;
     public void deActivateDiscount(int idDiscount) throws InvalidDiscountException, DiscountNotFoundException;
-    public List<Discount> getApplicableDiscounts(Product product, Category category, DayOfWeek currentDay);
     public double getBestDiscountPercentage(Product product, Category category, DayOfWeek currentDay);
 }
