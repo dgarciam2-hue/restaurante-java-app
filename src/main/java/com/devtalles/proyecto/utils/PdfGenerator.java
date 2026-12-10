@@ -16,70 +16,80 @@ import java.util.Locale;
 
 public class PdfGenerator {
     private static final String CARPETA = "facturas";
-    private static final int ANCHO = 64;
-    private static final int LINEAS_POR_PAGINA = 52;
+    private static final String APP_DATA_DIR_NAME = "Sazon";
+    private static final String DATA_FILE_NAME = "restaurante.json";
+    private static final int WIDTH = 64;
+    private static final int LINES_PER_PAGE = 52;
     private static final Locale LOCALE = Locale.forLanguageTag("es-CO");
     private static final Charset WIN_ANSI_CHARSET = Charset.forName("windows-1252");
-    private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+    private static final DateTimeFormatter FORMAT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
-    /**
-     * Genera la factura en PDF, la guarda en la carpeta "facturas/" y retorna la ruta del archivo generado.
-     */
-    public String generar(Invoice factura) throws IOException {
-        if (factura == null || factura.getOrder() == null) {
+    public String generate(Invoice invoice) throws IOException {
+        if (invoice == null || invoice.getOrder() == null) {
             throw new IllegalArgumentException("La factura o el pedido asociado no pueden ser nulos.");
         }
 
         // 1. Asegurar que exista la carpeta de destino
-        Path carpetaPath = Paths.get(CARPETA);
+        Path carpetaPath = resolveOutputDirectory();
         if (!Files.exists(carpetaPath)) {
             Files.createDirectories(carpetaPath);
         }
 
         // 2. Dar formato de cuadrícula textual a la factura
-        List<String> lineas = armarLineas(factura);
+        List<String> lineas = setUpLines(invoice);
 
         // 3. Convertir las líneas de texto en el flujo de bytes de un archivo PDF válido
-        byte[] pdfBytes = construirPdf(lineas);
+        byte[] pdfBytes = buildPdf(lineas);
 
         // 4. Guardar archivo PDF en disco
-        String nombreArchivo = String.format("%s/factura_%d.pdf", CARPETA, factura.getOrder().getOrderId());
-        Path archivoPath = Paths.get(nombreArchivo);
+        String nombreArchivo = String.format("factura_%d.pdf", invoice.getOrder().getOrderId());
+        Path archivoPath = carpetaPath.resolve(nombreArchivo);
         Files.write(archivoPath, pdfBytes);
 
-        return archivoPath.toAbsolutePath().toString();
+        return archivoPath.toAbsolutePath().normalize().toString();
+    }
+
+    private Path resolveOutputDirectory() {
+        Path localDataFile = Paths.get(DATA_FILE_NAME).toAbsolutePath().normalize();
+        Path localParent = localDataFile.getParent();
+        if (Files.exists(localDataFile) && localParent != null && Files.isWritable(localParent)) {
+            return localParent.resolve(CARPETA).toAbsolutePath().normalize();
+        }
+        return Paths.get(System.getProperty("user.home"), APP_DATA_DIR_NAME, CARPETA)
+                .toAbsolutePath()
+                .normalize();
     }
 
     /**
      * Formatea los datos de la factura en filas cuadradas de exactamente 64 caracteres de ancho.
      */
-    private List<String> armarLineas(Invoice factura) {
+    private List<String> setUpLines(Invoice invoice) {
         List<String> lineas = new ArrayList<>();
-        String sep = "-".repeat(ANCHO);
-        String sepDoble = "=".repeat(ANCHO);
+        String sep = "-".repeat(WIDTH);
+        String sepDoble = "=".repeat(WIDTH);
 
         // --- ENCABEZADO Y RESTAURANTE ---
-        lineas.add(center("RESTAURANTE SAZÓN", ANCHO));
-        lineas.add(center("NIT: 900.123.456-1", ANCHO));
-        lineas.add(center("Cartagena, Colombia", ANCHO));
+        lineas.add(center("RESTAURANTE SAZÓN", WIDTH));
+        lineas.add(center("NIT: 900.123.456-1", WIDTH));
+        lineas.add(center("Cartagena, Colombia", WIDTH));
         lineas.add(sepDoble);
 
-        lineas.add(formatTwoColumns("FACTURA DE VENTA N°:", String.valueOf(factura.getOrder().getOrderId()), ANCHO));
-        lineas.add(formatTwoColumns("Fecha de Emisión:", factura.getIssueDate().format(FORMATO_FECHA), ANCHO));
+        lineas.add(formatTwoColumns("FACTURA DE VENTA N°:", String.valueOf(invoice.getOrder().getOrderId()), WIDTH));
+        lineas.add(formatTwoColumns("Fecha de Emisión:", invoice.getIssueDate().format(FORMAT_DATE), WIDTH));
 
         // --- DATOS DE DESTINO ---
-        if (factura instanceof InvoiceTable invoiceTable) {
-            lineas.add(formatTwoColumns("Tipo de Servicio:", "Consumo en Mesa", ANCHO));
-            lineas.add(formatTwoColumns("Mesa N°:", invoiceTable.getDestinationData().get(0), ANCHO));
-            lineas.add(formatTwoColumns("Selección Propina:", invoiceTable.getTipType().toString(), ANCHO));
-        } else if (factura instanceof InvoiceDelivery invoiceDelivery) {
-            lineas.add(formatTwoColumns("Tipo de Servicio:", "Domicilio", ANCHO));
+        if (invoice instanceof InvoiceTable invoiceTable) {
+            lineas.add(formatTwoColumns("Tipo de Servicio:", "Consumo en Mesa", WIDTH));
+            lineas.add(formatTwoColumns("Mesa N°:", invoiceTable.getDestinationData().get(0), WIDTH));
+            lineas.add(formatTwoColumns("Selección Propina:", invoiceTable.getTipType().toString(), WIDTH));
+        } else if (invoice instanceof InvoiceDelivery invoiceDelivery) {
+            lineas.add(formatTwoColumns("Tipo de Servicio:", "Domicilio", WIDTH));
             List<String> datos = invoiceDelivery.getDestinationData();
             if (datos.size() >= 4) {
-                addTwoColumnsWrapped(lineas, "Cliente:", datos.get(0), ANCHO);
-                addTwoColumnsWrapped(lineas, "Teléfono:", datos.get(1), ANCHO);
-                addTwoColumnsWrapped(lineas, "Dirección:", datos.get(2), ANCHO);
-                addTwoColumnsWrapped(lineas, "Zona Entrega:", datos.get(3), ANCHO);
+                addTwoColumnsWrapped(lineas, "Cliente:", datos.get(0), WIDTH);
+                addTwoColumnsWrapped(lineas, "Teléfono:", datos.get(1), WIDTH);
+                addTwoColumnsWrapped(lineas, "Dirección:", datos.get(2), WIDTH);
+                addTwoColumnsWrapped(lineas, "Zona Entrega:", datos.get(3), WIDTH);
             }
         }
 
@@ -91,8 +101,8 @@ public class PdfGenerator {
         lineas.add(sep);
 
         // --- DETALLE DE PRODUCTOS ---
-        if (factura.getOrder().getDetails() != null) {
-            for (OrderDetail detail : factura.getOrder().getDetails()) {
+        if (invoice.getOrder().getDetails() != null) {
+            for (OrderDetail detail : invoice.getOrder().getDetails()) {
                 if (detail == null || detail.getProduct() == null) {
                     continue;
                 }
@@ -113,33 +123,33 @@ public class PdfGenerator {
         lineas.add(sep);
 
         // --- CÁLCULOS Y LIQUIDACIÓN FINANCIERA ---
-        double subtotal = factura.getSubtotal();
-        double discount = factura.getDiscountTotal();
-        double netBase = factura.getNetBase();
-        double tax = factura.getTax();
-        double additionalValue = factura.getAdditionalCharge();
-        double totalFinal = factura.getTotal();
+        double subtotal = invoice.getSubtotal();
+        double discount = invoice.getDiscountTotal();
+        double netBase = invoice.getNetBase();
+        double tax = invoice.getTax();
+        double additionalValue = invoice.getAdditionalCharge();
+        double totalFinal = invoice.getTotal();
 
         String labelAdicional = "Adicional:";
-        if (factura instanceof InvoiceTable invoiceTable) {
+        if (invoice instanceof InvoiceTable invoiceTable) {
             labelAdicional = String.format(LOCALE, "Propina (%s %.0f%%):", invoiceTable.getTipType(), invoiceTable.getTipPercentage());
-        } else if (factura instanceof InvoiceDelivery) {
+        } else if (invoice instanceof InvoiceDelivery) {
             labelAdicional = "Recargo Domicilio:";
         }
 
-        lineas.add(formatTwoColumns("Subtotal Bruto:", String.format(LOCALE, "$%,.0f", subtotal), ANCHO));
-        lineas.add(formatTwoColumns("Descuento Aplicado:", String.format(LOCALE, "-$%,.0f", discount), ANCHO));
-        lineas.add(formatTwoColumns("Base Neta Gravable:", String.format(LOCALE, "$%,.0f", netBase), ANCHO));
-        lineas.add(formatTwoColumns("Impoconsumo (INC 8%):", String.format(LOCALE, "$%,.0f", tax), ANCHO));
-        lineas.add(formatTwoColumns(labelAdicional, String.format(LOCALE, "$%,.0f", additionalValue), ANCHO));
+        lineas.add(formatTwoColumns("Subtotal Bruto:", String.format(LOCALE, "$%,.0f", subtotal), WIDTH));
+        lineas.add(formatTwoColumns("Descuento Aplicado:", String.format(LOCALE, "-$%,.0f", discount), WIDTH));
+        lineas.add(formatTwoColumns("Base Neta Gravable:", String.format(LOCALE, "$%,.0f", netBase), WIDTH));
+        lineas.add(formatTwoColumns("Impoconsumo (INC 8%):", String.format(LOCALE, "$%,.0f", tax), WIDTH));
+        lineas.add(formatTwoColumns(labelAdicional, String.format(LOCALE, "$%,.0f", additionalValue), WIDTH));
 
         lineas.add(sepDoble);
-        lineas.add(formatTwoColumns("TOTAL A PAGAR:", String.format(LOCALE, "$%,.0f", totalFinal), ANCHO));
+        lineas.add(formatTwoColumns("TOTAL A PAGAR:", String.format(LOCALE, "$%,.0f", totalFinal), WIDTH));
         lineas.add(sepDoble);
 
         lineas.add("");
-        lineas.add(center("¡Gracias por su compra!", ANCHO));
-        lineas.add(center("Conserve este comprobante de pago.", ANCHO));
+        lineas.add(center("¡Gracias por su compra!", WIDTH));
+        lineas.add(center("Conserve este comprobante de pago.", WIDTH));
 
         return lineas;
     }
@@ -147,10 +157,10 @@ public class PdfGenerator {
     /**
      * Construye la estructura interna de un documento PDF binario nativo (PDF-1.4).
      */
-    private byte[] construirPdf(List<String> lineas) throws IOException {
+    private byte[] buildPdf(List<String> lines) throws IOException {
         List<List<String>> paginas = new ArrayList<>();
-        for (int i = 0; i < lineas.size(); i += LINEAS_POR_PAGINA) {
-            paginas.add(lineas.subList(i, Math.min(i + LINEAS_POR_PAGINA, lineas.size())));
+        for (int i = 0; i < lines.size(); i += LINES_PER_PAGE) {
+            paginas.add(lines.subList(i, Math.min(i + LINES_PER_PAGE, lines.size())));
         }
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -184,7 +194,7 @@ public class PdfGenerator {
             out.write(String.format("%d 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R >> >> /MediaBox [0 0 612 792] /Contents %d 0 R >>\nendobj\n",
                     pageObjId, fontObjId, contentObjId).getBytes(StandardCharsets.US_ASCII));
 
-            byte[] contentBytes = contenidoPagina(paginas.get(i));
+            byte[] contentBytes = contentPage(paginas.get(i));
             offsets.add((long) out.size());
             out.write(String.format("%d 0 obj\n<< /Length %d >>\nstream\n", contentObjId, contentBytes.length).getBytes(StandardCharsets.US_ASCII));
             out.write(contentBytes);
@@ -213,7 +223,7 @@ public class PdfGenerator {
     /**
      * Dibuja las líneas en el lienzo de la página actual utilizando comandos PDF.
      */
-    private byte[] contenidoPagina(List<String> pagina) {
+    private byte[] contentPage(List<String> pagina) {
         StringBuilder sb = new StringBuilder();
         sb.append("BT\n");
         sb.append("/F1 10 Tf\n"); // Fuente Courier a 10pt
@@ -238,6 +248,7 @@ public class PdfGenerator {
         if (s == null) {
             return "";
         }
+        //Se evita que entren saltos de linea o caracteres invisibles de control
         return s.replaceAll("[\\r\\n\\t\\x00-\\x1F\\x7F]+", " ");
     }
 
@@ -282,30 +293,30 @@ public class PdfGenerator {
         return safeLeft + " " + truncatedRight;
     }
 
-    private void addTwoColumnsWrapped(List<String> lineas, String left, String right, int width) {
+    private void addTwoColumnsWrapped(List<String> lines, String left, String right, int width) {
         String safeLeft = sanitizeControlChars(left);
         String safeRight = sanitizeControlChars(right).trim();
         if (safeLeft.length() + 1 + safeRight.length() <= width) {
-            lineas.add(formatTwoColumns(safeLeft, safeRight, width));
+            lines.add(formatTwoColumns(safeLeft, safeRight, width));
             return;
         }
 
         if (safeLeft.length() + 1 >= width) {
-            lineas.add(padRight(safeLeft, width));
+            lines.add(padRight(safeLeft, width));
         } else {
             int maxFirstChunk = width - safeLeft.length() - 1;
             int splitAt = findWrapSplit(safeRight, maxFirstChunk);
-            lineas.add(formatTwoColumns(safeLeft, safeRight.substring(0, splitAt).trim(), width));
+            lines.add(formatTwoColumns(safeLeft, safeRight.substring(0, splitAt).trim(), width));
             safeRight = safeRight.substring(splitAt).trim();
         }
 
         while (!safeRight.isEmpty()) {
             if (safeRight.length() <= width) {
-                lineas.add(padLeft(safeRight, width));
+                lines.add(padLeft(safeRight, width));
                 break;
             }
             int splitAt = findWrapSplit(safeRight, width);
-            lineas.add(padLeft(safeRight.substring(0, splitAt).trim(), width));
+            lines.add(padLeft(safeRight.substring(0, splitAt).trim(), width));
             safeRight = safeRight.substring(splitAt).trim();
         }
     }

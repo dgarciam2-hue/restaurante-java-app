@@ -22,6 +22,7 @@ import java.time.format.DateTimeParseException;
 
 public class RestaurantPersistence {
     private static final String FILE_PATH = "restaurante.json";
+    private static final String APP_DATA_DIR_NAME = "Sazon";
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
 
     private static final Gson gson = new GsonBuilder().setPrettyPrinting()
@@ -89,10 +90,13 @@ public class RestaurantPersistence {
         if (restaurant == null) {
             return;
         }
-        Path targetPath = Paths.get(FILE_PATH);
+        Path targetPath = resolveFilePath();
         Path parent = targetPath.toAbsolutePath().getParent();
         Path tempPath = null;
         try {
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             String json = gson.toJson(restaurant);
             tempPath = Files.createTempFile(parent, "restaurante-", ".json.tmp");
             Files.writeString(tempPath, json, StandardCharsets.UTF_8);
@@ -113,7 +117,7 @@ public class RestaurantPersistence {
     }
 
     public static Restaurant loadRestaurant() {
-        Path path = Paths.get(FILE_PATH);
+        Path path = resolveFilePath();
         if (!Files.exists(path)) {
             return new Restaurant();
         }
@@ -128,6 +132,39 @@ public class RestaurantPersistence {
         } catch (IOException | JsonParseException e) {
             System.err.println("Error al cargar JSON: " + e.getMessage());
             return new Restaurant();
+        }
+    }
+
+    private static Path resolveFilePath() {
+        Path localPath = Paths.get(FILE_PATH).toAbsolutePath().normalize();
+        Path localParent = localPath.getParent();
+        if (Files.exists(localPath) && localParent != null && Files.isWritable(localParent) && Files.isWritable(localPath)) {
+            return localPath;
+        }
+
+        Path appDataDir = Paths.get(System.getProperty("user.home"), APP_DATA_DIR_NAME).toAbsolutePath().normalize();
+        try {
+            Files.createDirectories(appDataDir);
+        } catch (IOException e) {
+            System.err.println("Error al crear carpeta de datos '" + appDataDir + "': " + e.getMessage());
+            return localPath;
+        }
+
+        Path appDataFile = appDataDir.resolve(FILE_PATH);
+        seedFileIfMissing(appDataFile);
+        return appDataFile;
+    }
+
+    private static void seedFileIfMissing(Path targetFile) {
+        if (Files.exists(targetFile)) {
+            return;
+        }
+        try (InputStream seedStream = RestaurantPersistence.class.getResourceAsStream("/" + FILE_PATH)) {
+            if (seedStream != null) {
+                Files.copy(seedStream, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            System.err.println("Error al inicializar " + FILE_PATH + ": " + e.getMessage());
         }
     }
 }

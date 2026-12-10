@@ -437,7 +437,7 @@ public class WaiterController {
 
         try {
             PdfGenerator pdfGenerator = new PdfGenerator();
-            String pdfPath = pdfGenerator.generar(confirmedInvoice);
+            String pdfPath = pdfGenerator.generate(confirmedInvoice);
             RestaurantAlert.showSuccess(
                     lblUserName.getScene().getWindow(),
                     "Factura PDF generada",

@@ -15,9 +15,7 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 public class InvoiceTable extends Invoice {
-    public static final double SUGGESTED_TIP = 0.1;
     public static final double SUGGESTED_TIP_PERCENTAGE = 10.0;
-
     private int numberTable;
     private TipType tipType;
     private double tipPercentage;
